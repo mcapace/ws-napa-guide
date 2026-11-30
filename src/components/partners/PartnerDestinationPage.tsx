@@ -208,7 +208,8 @@ export function PartnerDestinationPage({ partner }: { partner: PartnerDestinatio
           <p className={styles.sectionLabel}>Experiences</p>
           <h2 className={styles.sectionTitle}>Tastings &amp; tours</h2>
           <p className={styles.experiencesDeck}>
-            Reserve the experience that fits your visit — from relaxed bar tastings to private cave tours.
+            {partner.experiencesDeck ??
+              'Reserve the experience that fits your visit — from relaxed bar tastings to private cave tours.'}
           </p>
         </div>
         <ul className={styles.experienceList}>

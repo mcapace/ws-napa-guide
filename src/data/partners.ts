@@ -20,6 +20,8 @@ export type PartnerDestination = {
   featuredWines: string
   sellingPoints: string[]
   experiences: PartnerExperience[]
+  /** Optional line under the Tastings & tours heading (defaults to the generic deck). */
+  experiencesDeck?: string
   addressLines: string[]
   hours: string
   phone: string
@@ -259,13 +261,15 @@ export const partners: PartnerDestination[] = [
     regionName: 'Oakville',
     matchNames: ['Groth Vineyards & Winery', 'Groth Vineyards', 'Groth'],
     description:
-      'Set among majestic oaks on Oakville Cross Road, Groth Vineyards & Winery is a family-owned and operated estate in the heart of Napa Valley’s most celebrated Cabernet country. Guests are welcomed into a landmark California Mission–style winery to taste the wines that put Oakville—and the Groth family—on the map.',
-    introHeadline: 'Family-owned Cabernet country since 1981',
+      'Set among majestic oaks on Oakville Cross Road, Groth Vineyards & Winery is a family-owned and operated estate in the heart of Napa Valley’s most celebrated Cabernet country. Guests are welcomed into a landmark winery to taste the wines that helped put Oakville—and the Groth family—on the map.',
+    introHeadline: 'Family-owned Cabernet country since 1982',
+    experiencesDeck:
+      'Reserve the experience that fits your visit — from a 45-minute introduction to a library Cabernet tasting.',
     introImage: '/images/partners/groth/gallery-09.jpg',
     featuredWines: 'Reserve Cabernet Sauvignon, Oakville Cabernet Sauvignon, Sauvignon Blanc, Chardonnay',
     sellingPoints: [
       'Family-owned and operated for more than four decades, with the founding Groth family still living on its Oakville estate.',
-      'Oakville’s pink California Mission–style winery—a Napa Valley landmark since 1990—set among majestic oaks and estate vines.',
+      'Making wine in Oakville since 1982.',
       'Two sustainably farmed estates totaling 165 acres in Oakville and the Oak Knoll District, producing Cabernet Sauvignon, Sauvignon Blanc and Chardonnay.',
       'The 1985 Groth Reserve Cabernet Sauvignon earned a perfect 100-point score—the first ever awarded to an American wine—and the Reserve remains the defining expression of the estate.',
       'Experiences for every kind of visitor, from a 45-minute introduction to library tastings, vineyard ATV tours, and a family-friendly tasting where kids get their own seat at the table.',
