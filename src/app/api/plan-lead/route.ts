@@ -1,11 +1,18 @@
 // Itinerary-builder lead capture with double verification:
 // 1) email + confirm-email + consent + MX / disposable checks
 // 2) 6-digit code emailed via SendGrid, then verified before unlock
+// A successful verify sets the signed planner-session cookie (see plan-session.ts).
 // Leads are stored in Supabase (consent on request, verified on success).
 
 import { createHmac, timingSafeEqual } from 'crypto'
 import { promises as dns } from 'dns'
 import { NextResponse } from 'next/server'
+import {
+  createPlanSession,
+  PLAN_SESSION_COOKIE,
+  PLAN_SESSION_MAX_AGE_S,
+  planSecret,
+} from '@/lib/plan-session'
 
 export const maxDuration = 15
 
@@ -56,21 +63,12 @@ async function domainAcceptsMail(domain: string): Promise<boolean> {
 
 // ── OTP (stateless, HMAC over a 10-minute window; no server-side storage) ──
 
-function otpSecret(): string {
-  return (
-    process.env.PLAN_OTP_SECRET?.trim() ||
-    process.env.SENDGRID_API_KEY?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    ''
-  )
-}
-
 function windowIndex(at = Date.now()): number {
   return Math.floor(at / OTP_WINDOW_MS)
 }
 
 function codeFor(email: string, window: number): string {
-  const secret = otpSecret()
+  const secret = planSecret()
   const digest = createHmac('sha256', secret).update(`plan-otp:${email}:${window}`).digest()
   const n = digest.readUInt32BE(0) % 1_000_000
   return String(n).padStart(6, '0')
@@ -85,7 +83,7 @@ function codesMatch(a: string, b: string): boolean {
 
 function verifyOtp(email: string, code: string): boolean {
   if (!/^\d{6}$/.test(code)) return false
-  if (!otpSecret()) return false
+  if (!planSecret()) return false
   const w = windowIndex()
   return codesMatch(code, codeFor(email, w)) || codesMatch(code, codeFor(email, w - 1))
 }
@@ -230,7 +228,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: validated.error }, { status: validated.status })
     }
 
-    if (!otpSecret()) {
+    if (!planSecret()) {
       return NextResponse.json({ error: 'email_send_unavailable' }, { status: 503 })
     }
 
@@ -281,5 +279,20 @@ export async function POST(request: Request) {
     source: 'itinerary_builder',
   })
 
-  return NextResponse.json({ ok: true, unlocked: true })
+  // The session cookie is what actually unlocks the planner: the page and the
+  // concierge API both verify it server-side.
+  const session = createPlanSession(validated.email)
+  if (!session) {
+    return NextResponse.json({ error: 'email_send_unavailable' }, { status: 503 })
+  }
+
+  const response = NextResponse.json({ ok: true, unlocked: true })
+  response.cookies.set(PLAN_SESSION_COOKIE, session, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: PLAN_SESSION_MAX_AGE_S,
+  })
+  return response
 }

@@ -78,7 +78,14 @@ function decodeAiPlan(raw: string | null): AiItinerary | null {
   }
 }
 
-export function PlanClient({ venues }: { venues: PlanVenue[] }) {
+export function PlanClient({
+  venues,
+  initialUnlocked,
+}: {
+  venues: PlanVenue[]
+  /** Whether the request carried a valid planner session (checked on the server). */
+  initialUnlocked: boolean
+}) {
   const params = useSearchParams()
   const venueBySlug = useMemo(() => {
     const m = new Map<string, PlanVenue>()
@@ -114,11 +121,9 @@ export function PlanClient({ venues }: { venues: PlanVenue[] }) {
   )
   const [linkCopied, setLinkCopied] = useState(false)
 
-  // Email gate: confirm email + 6-digit code before unlock
-  const [leadEmail, setLeadEmail] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null
-    return window.localStorage.getItem('ws-plan-lead')
-  })
+  // Email gate: confirm email + 6-digit code before unlock. Verifying sets a
+  // session cookie that the server checks, both here and in the concierge API.
+  const [unlocked, setUnlocked] = useState(initialUnlocked)
   const [gateEmail, setGateEmail] = useState('')
   const [gateConfirmEmail, setGateConfirmEmail] = useState('')
   const [gateCode, setGateCode] = useState('')
@@ -209,9 +214,8 @@ export function PlanClient({ venues }: { venues: PlanVenue[] }) {
         )
         return
       }
-      const email = gateEmail.trim().toLowerCase()
-      window.localStorage.setItem('ws-plan-lead', email)
-      setLeadEmail(email)
+      setGateHint(null)
+      setUnlocked(true)
     } catch {
       setGateError('Something went wrong — try again.')
     } finally {
@@ -362,6 +366,15 @@ export function PlanClient({ venues }: { venues: PlanVenue[] }) {
     document.getElementById('plan-results')?.scrollIntoView({ behavior: 'smooth' })
   }
 
+  /** The concierge rejected the session (expired or missing) — verify again. */
+  function relock() {
+    setUnlocked(false)
+    setGateStep('email')
+    setGateCode('')
+    setGateError(null)
+    setGateHint('Please verify your email again to keep using the planner.')
+  }
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href)
@@ -386,7 +399,7 @@ export function PlanClient({ venues }: { venues: PlanVenue[] }) {
         </p>
       </header>
 
-      {!leadEmail ? (
+      {!unlocked ? (
         <section className={styles.gate} aria-label="Unlock the planner">
           <p className={styles.fieldLabel}>Unlock the itinerary builder</p>
           <p className={styles.gateLede}>
@@ -523,11 +536,11 @@ export function PlanClient({ venues }: { venues: PlanVenue[] }) {
       ) : (
         <section className={styles.chatSection} aria-label="Napa concierge">
           <p className={styles.fieldLabel}>Napa concierge</p>
-          <PlanChat onItinerary={handleAiItinerary} />
+          <PlanChat onItinerary={handleAiItinerary} onLocked={relock} />
         </section>
       )}
 
-      {leadEmail ? (
+      {unlocked ? (
       <section className={styles.form} aria-label="Quick builder">
         <p className={styles.fieldLabel}>Quick builder</p>
         <div className={styles.fieldGroup}>

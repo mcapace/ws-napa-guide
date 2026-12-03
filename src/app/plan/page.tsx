@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
+import { cookies } from 'next/headers'
 import { Suspense } from 'react'
 import Footer from '@/components/ui/Footer'
 import Newsletter from '@/components/ui/Newsletter'
 import { buildAllRegionPins } from '@/lib/all-region-pins'
 import type { PlanVenue } from '@/lib/plan-itinerary'
+import { PLAN_SESSION_COOKIE, verifyPlanSession } from '@/lib/plan-session'
 import { PlanClient } from './PlanClient'
 
 // Always server-render: the planner must be in the HTML itself, never an
@@ -17,6 +19,10 @@ export const metadata: Metadata = {
 }
 
 export default async function PlanPage() {
+  // Decide locked vs. unlocked on the server so the first render is already right.
+  const cookieStore = await cookies()
+  const unlocked = verifyPlanSession(cookieStore.get(PLAN_SESSION_COOKIE)?.value) !== null
+
   const pins = await buildAllRegionPins()
   const venues: PlanVenue[] = pins.map((pin) => ({
     slug: pin.slug,
@@ -33,7 +39,7 @@ export default async function PlanPage() {
   return (
     <div className="grain" style={{ minHeight: '100vh' }}>
       <Suspense fallback={null}>
-        <PlanClient venues={venues} />
+        <PlanClient venues={venues} initialUnlocked={unlocked} />
       </Suspense>
       <Newsletter />
       <Footer />

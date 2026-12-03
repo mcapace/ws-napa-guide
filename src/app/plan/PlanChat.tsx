@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import styles from './plan.module.css'
 
 export type AiItinerary = {
@@ -30,13 +30,28 @@ function extractItinerary(text: string): { display: string; itinerary: AiItinera
   return { display, itinerary: null }
 }
 
+/** The concierge may bold venue names and day headings with **…**; render
+ *  that instead of showing the asterisks. Everything else stays plain text. */
+function renderMessage(text: string): ReactNode {
+  return text.split(/(\*\*[^*\n]+\*\*)/).map((part, i) =>
+    part.length > 4 && part.startsWith('**') && part.endsWith('**') ? (
+      <strong key={i}>{part.slice(2, -2)}</strong>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  )
+}
+
 const OPENER =
   "Welcome — I'm the guide's concierge. Tell me about the trip you're dreaming up: how long are you coming for, who's coming with you, and what does a perfect Napa day look like to you? I'll ask a couple of quick questions, then build your itinerary from the venues in this guide."
 
 export function PlanChat({
   onItinerary,
+  onLocked,
 }: {
   onItinerary: (itinerary: AiItinerary) => void
+  /** The planner session is missing or expired — the visitor must verify again. */
+  onLocked: () => void
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
@@ -63,6 +78,20 @@ export function PlanChat({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: next }),
       })
+      if (res.status === 401) {
+        onLocked()
+        return
+      }
+      if (res.status === 429) {
+        setError(
+          'You’ve reached the concierge’s hourly limit — try again a little later, or use the quick builder below.',
+        )
+        return
+      }
+      if (res.status === 504) {
+        setError('That one took too long to plan — send it again, or try a shorter trip.')
+        return
+      }
       if (res.status === 503) {
         const data = await res.json().catch(() => ({}))
         if (data?.error === 'not_configured') {
@@ -107,7 +136,7 @@ export function PlanChat({
               m.role === 'user' ? styles.chatBubbleUser : styles.chatBubbleAssistant
             }`}
           >
-            {m.content}
+            {m.role === 'assistant' ? renderMessage(m.content) : m.content}
           </div>
         ))}
         {pending ? (
