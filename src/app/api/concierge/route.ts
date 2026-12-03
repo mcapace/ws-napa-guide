@@ -10,13 +10,67 @@ import {
   isPreferredPartnerVenue,
   partnerItineraryPreferencePrompt,
 } from '@/lib/partner-itinerary-preference'
+import { PLAN_SESSION_COOKIE, verifyPlanSession } from '@/lib/plan-session'
 
-export const maxDuration = 60
+// A full itinerary with web search can take the better part of a minute, so
+// leave headroom and stop the model call ourselves before the platform does.
+export const maxDuration = 120
+const MODEL_DEADLINE_MS = 105_000
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 
 const MAX_TURNS = 40
 const MAX_MESSAGE_CHARS = 4000
+
+// Per-visitor message cap. Counts live in this server instance's memory, so
+// this is a brake on runaway use, not an exact quota across instances.
+const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000
+const RATE_LIMIT_MAX_MESSAGES = 30
+const recentMessages = new Map<string, number[]>()
+
+function withinRateLimit(email: string, now = Date.now()): boolean {
+  const cutoff = now - RATE_LIMIT_WINDOW_MS
+  const recent = (recentMessages.get(email) ?? []).filter((at) => at > cutoff)
+  if (recent.length >= RATE_LIMIT_MAX_MESSAGES) {
+    recentMessages.set(email, recent)
+    return false
+  }
+  recent.push(now)
+  recentMessages.set(email, recent)
+  if (recentMessages.size > 5000) {
+    for (const [key, times] of recentMessages) {
+      if (times.every((at) => at <= cutoff)) recentMessages.delete(key)
+    }
+  }
+  return true
+}
+
+function sessionToken(request: Request): string | null {
+  const header = request.headers.get('cookie') ?? ''
+  for (const part of header.split(';')) {
+    const [name, ...value] = part.trim().split('=')
+    if (name === PLAN_SESSION_COOKIE) return value.join('=')
+  }
+  return null
+}
+
+/** Reply prose from the response blocks. Text on either side of a web search
+ *  arrives as separate runs — keep each run intact (citations split a sentence
+ *  across blocks) and put a paragraph break between runs. */
+function replyText(content: Anthropic.Messages.ContentBlock[]): string {
+  const runs: string[] = []
+  let run = ''
+  for (const block of content) {
+    if (block.type === 'text') {
+      run += block.text
+    } else if (run.trim()) {
+      runs.push(run.trim())
+      run = ''
+    }
+  }
+  if (run.trim()) runs.push(run.trim())
+  return runs.join('\n\n')
+}
 
 let catalogPromise: Promise<string[]> | null = null
 
@@ -85,6 +139,7 @@ function systemPrompt(catalog: string): Anthropic.Messages.TextBlockParam[] {
 - Recommend ONLY venues from the catalog below, referenced by their exact slug. Never invent a venue, and never recommend one that isn't listed.
 - You may use web search (restricted to winespectator.com) to enrich recommendations with Wine Spectator editorial context — wine ratings, producer stories, dining awards. Search at most when it genuinely helps; never cite other websites.
 - Keep prose tight and warm. No bullet-point walls during questioning.
+- Formatting: the chat shows plain text. The only Markdown allowed is **bold**, for venue names and day headings — no headings, bullet or numbered lists, tables, or links.
 ${partnerItineraryPreferencePrompt()}
 ## Output contract
 
@@ -103,6 +158,12 @@ ${catalog}`,
 }
 
 export async function POST(request: Request) {
+  // Only visitors who verified their email (signed session cookie) may chat.
+  const session = verifyPlanSession(sessionToken(request))
+  if (!session) {
+    return NextResponse.json({ error: 'locked' }, { status: 401 })
+  }
+
   if (!process.env.ANTHROPIC_API_KEY) {
     return NextResponse.json({ error: 'not_configured' }, { status: 503 })
   }
@@ -128,30 +189,35 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'bad_request' }, { status: 400 })
   }
 
+  if (!withinRateLimit(session.email)) {
+    return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
+  }
+
   const client = new Anthropic()
+  const deadline = AbortSignal.timeout(MODEL_DEADLINE_MS)
 
   try {
-    const response = await client.messages.create({
-      model: 'claude-opus-4-8',
-      max_tokens: 4096,
-      thinking: { type: 'adaptive' },
-      output_config: { effort: 'medium' },
-      system: systemPrompt(await venueCatalog()),
-      tools: [
-        {
-          type: 'web_search_20260209',
-          name: 'web_search',
-          max_uses: 2,
-          allowed_domains: ['winespectator.com'],
-        },
-      ],
-      messages,
-    })
+    const response = await client.messages.create(
+      {
+        model: 'claude-opus-4-8',
+        max_tokens: 4096,
+        thinking: { type: 'adaptive' },
+        output_config: { effort: 'medium' },
+        system: systemPrompt(await venueCatalog()),
+        tools: [
+          {
+            type: 'web_search_20260209',
+            name: 'web_search',
+            max_uses: 2,
+            allowed_domains: ['winespectator.com'],
+          },
+        ],
+        messages,
+      },
+      { signal: deadline },
+    )
 
-    const reply = response.content
-      .filter((block): block is Anthropic.Messages.TextBlock => block.type === 'text')
-      .map((block) => block.text)
-      .join('')
+    const reply = replyText(response.content)
 
     if (response.stop_reason === 'refusal' || !reply.trim()) {
       return NextResponse.json({
@@ -164,6 +230,10 @@ export async function POST(request: Request) {
   } catch (err) {
     if (err instanceof Anthropic.RateLimitError || err instanceof Anthropic.InternalServerError) {
       return NextResponse.json({ error: 'busy' }, { status: 503 })
+    }
+    if (deadline.aborted || err instanceof Anthropic.APIConnectionTimeoutError) {
+      console.error('concierge timed out')
+      return NextResponse.json({ error: 'timeout' }, { status: 504 })
     }
     console.error('concierge error', err)
     return NextResponse.json({ error: 'upstream' }, { status: 502 })
