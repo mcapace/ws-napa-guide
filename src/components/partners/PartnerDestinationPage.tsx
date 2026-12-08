@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import type { PartnerDestination } from '@/data/partners'
+import type { PartnerDestination, PartnerQuote } from '@/data/partners'
 import {
   editorialSpreadShots,
   highlightGalleryShots,
@@ -63,7 +63,9 @@ export function PartnerDestinationPage({ partner }: { partner: PartnerDestinatio
     }
   }, [introStill?.src, partner.gallery, partner.heroImage, partner.introImage, partner.sellingPoints.length])
 
-  const pullQuote = partner.sellingPoints[0]
+  const pullQuote: Partial<PartnerQuote> | undefined =
+    partner.pullQuote ?? (partner.sellingPoints[0] ? { text: partner.sellingPoints[0] } : undefined)
+  const events = partner.events ?? []
 
   return (
     <article className={styles.page} data-partner-page>
@@ -151,7 +153,14 @@ export function PartnerDestinationPage({ partner }: { partner: PartnerDestinatio
 
       <PartnerImageSpread shots={tastingSpread} label="In the glass" layout="trio" />
 
-      {pullQuote ? <PartnerPullQuote quote={pullQuote} /> : null}
+      {pullQuote?.text ? (
+        <PartnerPullQuote
+          quote={pullQuote.text}
+          attribution={pullQuote.attribution}
+          source={pullQuote.source}
+          sourceUrl={pullQuote.sourceUrl}
+        />
+      ) : null}
 
       {partner.sellingPoints.length > 0 ? (
         <section className={styles.highlights} aria-label="Why visit">
@@ -230,6 +239,54 @@ export function PartnerDestinationPage({ partner }: { partner: PartnerDestinatio
           ))}
         </ul>
       </section>
+
+      {events.length > 0 ? (
+        <section className={styles.events} aria-labelledby="partner-events-title">
+          <div className={styles.eventsHead} data-partner-reveal>
+            <p className={styles.sectionLabel}>Events</p>
+            <h2 id="partner-events-title" className={styles.sectionTitle}>
+              {partner.eventsHeadline ?? 'Upcoming events'}
+            </h2>
+          </div>
+          <ul className={styles.eventList}>
+            {events.map((event) => (
+              <li key={event.title} className={styles.event} data-partner-reveal>
+                {event.image ? (
+                  <div className={styles.eventFrame}>
+                    <Image
+                      src={event.image.src}
+                      alt={event.image.alt}
+                      fill
+                      sizes="(max-width: 900px) 100vw, 50vw"
+                      className={styles.eventImage}
+                    />
+                  </div>
+                ) : null}
+                <div className={styles.eventBody}>
+                  {event.tagline ? <p className={styles.eventTagline}>{event.tagline}</p> : null}
+                  <h3 className={styles.eventTitle}>{event.title}</h3>
+                  {event.dates.length > 0 ? (
+                    <ul className={styles.eventDates}>
+                      {event.dates.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <p className={styles.eventCopy}>{event.description}</p>
+                  <a
+                    href={withNapaGuideUtm(event.href)}
+                    className={styles.experienceBook}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {event.ctaLabel ?? 'Learn more'}
+                  </a>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className={styles.visit}>
         <div className={styles.visitInner} data-partner-reveal>
