@@ -371,14 +371,14 @@ export const partners: PartnerDestination[] = [
         },
       },
       {
+        // "Next October" per Groth (Dec 8); switch back to "This October" in the new year.
         title: 'Reserve by the Sea',
         tagline: 'A Coastal Return',
         dates: ['The Sea Ranch Lodge · October 3–5, 2027'],
         description:
-          'Sea Ranch is where the Groth family slows down and reconnects. This October, we return to the coast, a fitting home for a Reserve shaped by chert formed on the ancient ocean floor, to celebrate the 2024 vintage with a vertical tasting and winemaker dinner. Two nights at The Sea Ranch Lodge, with all meals and tastings included. Just a handful of rooms are available.',
-        // The 2027 page isn't up yet; the current page has the interest form.
-        href: 'https://grothwines.com/reserve-by-the-sea/',
-        ctaLabel: 'Join the interest list',
+          'Sea Ranch is where the Groth family slows down and reconnects. Next October, we return to the coast, a fitting home for a Reserve shaped by chert formed on the ancient ocean floor, to celebrate the 2024 vintage with a vertical tasting and winemaker dinner. Two nights at The Sea Ranch Lodge, with all meals and tastings included. Just a handful of rooms are available.',
+        href: 'https://grothwines.com/wine/reserve-by-the-sea-a-coastal-return/',
+        ctaLabel: 'View packages',
         image: {
           src: '/images/partners/groth/events/reserve-by-the-sea.jpg',
           alt: 'A long dinner table set on the bluffs at Sea Ranch above the Pacific, with a bottle of Groth Reserve Cabernet',
