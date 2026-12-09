@@ -8,6 +8,29 @@ export type PartnerExperience = {
   details?: string[]
 }
 
+/** An attributed quote for the pull-quote slot (e.g. a line from a Wine Spectator review). */
+export type PartnerQuote = {
+  text: string
+  /** Who said it, e.g. "James Molesworth, Wine Spectator". */
+  attribution: string
+  /** Title of the piece the quote comes from. */
+  source?: string
+  /** Link to the source piece. */
+  sourceUrl?: string
+}
+
+/** An off-site or ticketed event the partner hosts (trips, dinners, release weekends). */
+export type PartnerEvent = {
+  title: string
+  tagline?: string
+  /** One line per date or location, e.g. "Asheville · May 14–16, 2027". */
+  dates: string[]
+  description: string
+  href: string
+  ctaLabel?: string
+  image?: { src: string; alt: string }
+}
+
 export type PartnerDestination = {
   slug: string
   name: string
@@ -40,6 +63,12 @@ export type PartnerDestination = {
   logoAlt?: string
   gallery: PartnerGalleryShot[]
   coords: [number, number] // [lng, lat]
+  /** Attributed pull quote. Without one, the first selling point is used, unattributed. */
+  pullQuote?: PartnerQuote
+  /** Upcoming events, shown after Tastings & tours. */
+  events?: PartnerEvent[]
+  /** Heading for the events section (defaults to "Upcoming events"). */
+  eventsHeadline?: string
 }
 
 const HALL_WINE_CLUB = 'https://hallwines.com/pages/join-membership/membership-with-hall'
@@ -317,6 +346,45 @@ export const partners: PartnerDestination[] = [
     logoAlt: 'Groth Vineyards & Winery',
     gallery: getPartnerGallery('groth'),
     coords: [-122.40182, 38.43488],
+    // Client asked (Nov 11) to replace the unattributed pull quote with a line from
+    // James Molesworth's retrospective. Option 1 of 3 sent to Groth; swap if they pick another.
+    pullQuote: {
+      text: 'Among the many multigenerational, family-owned wineries in Napa Valley, Groth stands as an exemplar.',
+      attribution: 'James Molesworth, Wine Spectator',
+      source: 'The Greatness of Groth',
+      sourceUrl: 'https://www.winespectator.com/articles/the-greatness-of-groth-a-retrospective-tasting-113024',
+    },
+    eventsHeadline: 'Travel with the Groth family',
+    // Copy supplied by Groth (Nov 30); dates pulled out into the meta lines.
+    events: [
+      {
+        title: 'Camp Groth',
+        tagline: 'Two Destinations. One Beloved Tradition',
+        dates: ['Asheville · May 14–16, 2027', 'Yosemite · June 11–13, 2027'],
+        description:
+          'For the Groth family, camping has always been about more than the destination. What began in Yosemite in 2025 is now a yearly tradition, with Airstream suites, a Winemaker’s Dinner, and s’mores and stories by the fire in Asheville or Yosemite. Two nights at AutoCamp, with lodging, dinners, and breakfasts included. Space is intentionally limited.',
+        href: 'https://grothwines.com/camp-groth/',
+        ctaLabel: 'Explore Camp Groth',
+        image: {
+          src: '/images/partners/groth/events/camp-groth.jpg',
+          alt: 'A bottle of Groth Sauvignon Blanc and two glasses on a blanket on the lawn at Camp Groth',
+        },
+      },
+      {
+        // "Next October" per Groth (Dec 8); switch back to "This October" in the new year.
+        title: 'Reserve by the Sea',
+        tagline: 'A Coastal Return',
+        dates: ['The Sea Ranch Lodge · October 3–5, 2027'],
+        description:
+          'Sea Ranch is where the Groth family slows down and reconnects. Next October, we return to the coast, a fitting home for a Reserve shaped by chert formed on the ancient ocean floor, to celebrate the 2024 vintage with a vertical tasting and winemaker dinner. Two nights at The Sea Ranch Lodge, with all meals and tastings included. Just a handful of rooms are available.',
+        href: 'https://grothwines.com/wine/reserve-by-the-sea-a-coastal-return/',
+        ctaLabel: 'View packages',
+        image: {
+          src: '/images/partners/groth/events/reserve-by-the-sea.jpg',
+          alt: 'A long dinner table set on the bluffs at Sea Ranch above the Pacific, with a bottle of Groth Reserve Cabernet',
+        },
+      },
+    ],
   },
   {
     slug: 'silverado',
